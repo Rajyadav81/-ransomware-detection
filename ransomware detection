@@ -1,0 +1,58 @@
+import os
+import time
+from watchdog.observers import Observer
+from watchdog.events import FileSystemEventHandler
+
+# Configuration
+MONITOR_PATH = "./my_documents"  # Folder to protect
+THRESHOLD_EVENTS = 5             # Number of changes to trigger alert
+TIME_WINDOW = 10                # Seconds for the window
+
+class RansomwareDetector(FileSystemEventHandler):
+    def __init__(self):
+        self.event_log = []
+
+    def check_for_threat(self):
+        current_time = time.time()
+        # Filter logs to only include events within the TIME_WINDOW
+        self.event_log = [t for t in self.event_log if current_time - t < TIME_WINDOW]
+        
+        if len(self.event_log) > THRESHOLD_EVENTS:
+            print("\n" + "!"*30)
+            print("ALERT: SUSPICIOUS ACTIVITY DETECTED!")
+            print(f"High frequency of file changes: {len(self.event_log)} events in {TIME_WINDOW}s")
+            print("Potential Ransomware behavior identified.")
+            print("!"*30 + "\n")
+            # In a real scenario, you might isolate the network or kill the process here
+
+    def on_modified(self, event):
+        if not event.is_directory:
+            print(f"File Modified: {event.src_path}")
+            self.event_log.append(time.time())
+            self.check_for_threat()
+
+    def on_moved(self, event):
+        # Ransomware often renames files after encrypting them (e.g., .txt -> .crypted)
+        if not event.is_directory:
+            print(f"File Renamed/Moved: {event.src_path} to {event.dest_path}")
+            self.event_log.append(time.time())
+            self.check_for_threat()
+
+if __name__ == "__main__":
+    if not os.path.exists(MONITOR_PATH):
+        os.makedirs(MONITOR_PATH)
+
+    event_handler = RansomwareDetector()
+    observer = Observer()
+    observer.schedule(event_handler, MONITOR_PATH, recursive=True)
+    
+    print(f"Monitoring started on: {MONITOR_PATH}")
+    print("Press Ctrl+C to stop.")
+    
+    observer.start()
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        observer.stop()
+    observer.join()
